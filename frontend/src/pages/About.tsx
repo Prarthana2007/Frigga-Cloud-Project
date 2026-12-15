@@ -1,0 +1,2 @@
+import {Text} from "@fluentui/react-components";
+export default function About(){return <div><Text size={700} weight="semibold">Supported contracts</Text><p>JSON and YAML input for OpenAPI 3.0, OpenAPI 3.1, and Swagger 2.0. Contracts are normalized and compared semantically, not by raw text.</p><h2>Rules</h2><ul><li>Removed operations and response statuses are breaking.</li><li>Removed parameters and requiredness changes are breaking.</li><li>New operations, parameters, and responses are non-breaking.</li><li>Contract metadata changes are informational.</li></ul></div>}

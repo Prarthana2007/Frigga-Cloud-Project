@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.test.ts","./src/api.ts","./src/main.tsx","./src/components/contractinput.tsx","./src/pages/about.tsx","./src/pages/dashboard.tsx","./src/pages/detail.tsx","./src/pages/history.tsx","./src/pages/newcomparison.tsx"],"errors":true,"version":"5.9.3"}

@@ -1,0 +1,18 @@
+import { Router } from "express";
+import { z } from "zod";
+import { parseContract,ContractValidationError } from "../contracts/parser";
+import { compareContracts } from "../comparison/engine";
+import { saveComparison,listComparisons,getComparison,deleteComparison } from "../persistence/store";
+import { randomUUID } from "crypto";
+
+export const router=Router();
+const maxContractBytes=Number(process.env.MAX_CONTRACT_BYTES||2_097_152);
+const sourceSchema=z.object({source:z.string().min(1).max(maxContractBytes),format:z.enum(["json","yaml"])});
+const compareSchema=z.object({baseline:sourceSchema,candidate:sourceSchema,name:z.string().optional()});
+function fail(res:any,error:any){ const details=error instanceof ContractValidationError?error.details:[]; res.status(400).json({error:{code:"VALIDATION_ERROR",message:error.message||"Invalid contract",details}});}
+router.post("/contracts/validate",(req,res)=>{const p=sourceSchema.safeParse(req.body); if(!p.success)return res.status(400).json({error:{code:"VALIDATION_ERROR",message:"Invalid request",details:p.error.issues}}); try{const c=parseContract(p.data.source,p.data.format);res.json({title:c.title,version:c.version,specVersion:c.specVersion,operationCount:c.operations.length,warnings:[],errors:[]});}catch(e){fail(res,e);}});
+router.post("/comparisons",async(req,res,next)=>{try{const p=compareSchema.safeParse(req.body);if(!p.success)return res.status(400).json({error:{code:"VALIDATION_ERROR",message:"Invalid request",details:p.error.issues}}); const b=parseContract(p.data.baseline.source,p.data.baseline.format),c=parseContract(p.data.candidate.source,p.data.candidate.format),r=compareContracts(b,c); const doc={id:randomUUID(),name:p.data.name,status:"completed" as const,createdAt:new Date().toISOString(),summary:r.summary,findings:r.findings,baseline:{title:b.title,version:b.version,specVersion:b.specVersion},candidate:{title:c.title,version:c.version,specVersion:c.specVersion}}; const saved=await saveComparison(doc);res.status(201).json(saved);}catch(e){if(e instanceof ContractValidationError)return fail(res,e);next(e);}});
+router.get("/comparisons",async(req,res,next)=>{try{const pageParam=typeof req.query.page==="string"?req.query.page:undefined,limitParam=typeof req.query.limit==="string"?req.query.limit:undefined;const page=Math.max(1,Number(pageParam||1)),limit=Math.min(100,Math.max(1,Number(limitParam||20)));const status=req.query.status==="failed"?"failed":req.query.status==="completed"?"completed":undefined;res.json(await listComparisons(String(req.query.search||""),page,limit,status));}catch(e){next(e);}});
+router.get("/comparisons/:id",async(req,res,next)=>{try{const d=await getComparison(req.params.id);if(!d)return res.status(404).json({error:{code:"NOT_FOUND",message:"Comparison not found",details:[]}});res.json(d);}catch(e){next(e);}});
+router.delete("/comparisons/:id",async(req,res,next)=>{try{const deleted=await deleteComparison(req.params.id);if(!deleted)return res.status(404).json({error:{code:"NOT_FOUND",message:"Comparison not found",details:[]}});res.status(204).end();}catch(e){next(e);}});
+router.get("/comparisons/:id/report",async(req,res,next)=>{try{const d=await getComparison(req.params.id);if(!d)return res.status(404).json({error:{code:"NOT_FOUND",message:"Comparison not found",details:[]}});if(req.query.format==="markdown"){const md=`# API Contract Report\n\n${d.name||d.id}\n\n## Summary\n- Total: ${d.summary.total}\n- Breaking: ${d.summary.breaking}\n- Non-breaking: ${d.summary.nonBreaking}\n\n${d.findings.map((f:any)=>`### ${f.location}\n${f.explanation}`).join("\n\n")}`;res.type("text/markdown").send(md);}else res.json(d);}catch(e){next(e);}});
